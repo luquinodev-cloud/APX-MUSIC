@@ -918,8 +918,8 @@ body.stage-open{ overflow:hidden; }
       tiver role 'leader'/'admin' na tabela profiles.
    Enquanto estiver em branco, o app roda em "modo de teste" local.
    =========================================================== */
-const SUPABASE_URL = "";
-const SUPABASE_ANON_KEY = "";
+const SUPABASE_URL = "https://qftzytoxrujnhqkfrpyk.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFmdHp5dG94cnVqbmhxa2ZycHlrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIxNjM4NDgsImV4cCI6MjA5NzczOTg0OH0.-_SxBAgNk7vFVcIpei1-vU1MYSFSnkm__a5I-V6u_FQ";
 const USE_SUPABASE = !!(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase);
 const sb = USE_SUPABASE ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
