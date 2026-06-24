@@ -825,6 +825,49 @@ body.stage-open{ overflow:hidden; }
 /* logos oficiais dentro de botões (YouTube/Spotify) */
 .btn svg.brand-ico{ fill:currentColor; stroke:none; width:18px; height:18px; }
 
+/* ===========================================================
+   ROUPA DO CULTO — seletor de paleta de roupa
+   =========================================================== */
+.sw-dots{ display:inline-flex; gap:3px; align-items:center; }
+.sw-dot{ border-radius:50%; box-shadow:inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 1px rgba(255,255,255,.14); flex:none; }
+
+/* destaque da paleta selecionada */
+.dress-hero{ border:1px solid var(--line); border-radius:var(--r-md); overflow:hidden; background:var(--card); margin-top:4px; }
+.dress-hero.empty{ padding:20px; text-align:center; }
+.dh-bar{ display:flex; height:72px; }
+.dh-bar span{ flex:1; box-shadow:inset 0 0 0 1px rgba(0,0,0,.10); }
+.dh-name{ font-family:var(--font-display); font-weight:800; font-size:18px; color:var(--ink); padding:12px 14px 0; }
+.dh-vibe{ font-size:12.5px; color:var(--ink-soft); padding:2px 14px 0; }
+.dh-hint{ font-size:12px; color:var(--ink-faint); padding:8px 14px 14px; }
+
+/* grade de paletas */
+.dress-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.dress-card{ display:flex; align-items:center; gap:10px; padding:10px; border-radius:var(--r-sm);
+  border:1.5px solid var(--line); background:var(--card); cursor:pointer; text-align:left;
+  position:relative; transition:border-color .15s, transform .12s; }
+.dress-card:active{ transform:scale(.98); }
+.dress-card .dc-bar{ flex:none; width:44px; height:44px; border-radius:11px; overflow:hidden;
+  display:flex; flex-direction:column; box-shadow:0 0 0 1px rgba(255,255,255,.10); }
+.dress-card .dc-bar span{ flex:1; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+.dc-meta{ display:flex; flex-direction:column; min-width:0; flex:1; }
+.dc-name{ font-family:var(--font-display); font-weight:700; font-size:13.5px; color:var(--ink);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-vibe{ font-size:11px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-check{ position:absolute; top:8px; right:8px; width:20px; height:20px; border-radius:50%;
+  border:2px solid var(--line); display:grid; place-items:center; background:var(--card); }
+.dc-check svg{ width:12px; height:12px; fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; opacity:0; }
+.dress-card.on{ border-color:var(--sky-500); }
+.dress-card.on .dc-check{ background:var(--sky-500); border-color:var(--sky-500); }
+.dress-card.on .dc-check svg{ opacity:1; }
+
+/* cores personalizadas */
+.dress-custom{ margin-top:6px; }
+.cc-row{ display:flex; gap:14px; flex-wrap:wrap; }
+.cc-pick{ display:flex; flex-direction:column; align-items:center; gap:6px; font-size:11.5px; color:var(--ink-soft); }
+.cc-pick input[type=color]{ width:54px; height:54px; border:none; border-radius:14px; background:none; cursor:pointer; padding:0; }
+.cc-pick input[type=color]::-webkit-color-swatch-wrapper{ padding:0; }
+.cc-pick input[type=color]::-webkit-color-swatch{ border:1px solid var(--line); border-radius:14px; }
+
 </style>
 </head>
 <body>
@@ -1066,6 +1109,10 @@ const Data = {
         .forEach(r=>{ (map[r.occ_key]=map[r.occ_key]||[]).push(r.song_id); });
         DB.setlists=map; save(); }
     }).catch(()=>{});
+    sb.from("dress_codes").select("occ_key,pkey,name,colors").then(({data})=>{
+      if(data){ const map={}; data.forEach(r=>{ map[r.occ_key]={key:r.pkey||"custom",name:r.name||"",colors:r.colors||[]}; });
+        DB.dressCodes=map; save(); if(currentView==="calendario") try{go("calendario");}catch(e){} }
+    }).catch(()=>{});
     if(!DB.rooms.length && isAdmin()) await this.seedDefaults();
     this.loadPhotos();   // fotos carregam em segundo plano (não trava a entrada)
   },
@@ -1153,6 +1200,14 @@ const Data = {
       await sbErr(sb.from("setlists").delete().eq("occ_key",key), "limpar repertório");
       if(ids.length) await sbErr(sb.from("setlists").insert(
         ids.map((sid,i)=>({occ_key:key, source_type, source_id, occ_date, song_id:sid, sort:i}))), "salvar repertório");
+    }
+    save();
+  },
+  async saveDressCode(occKey, dc){
+    if(dc) DB.dressCodes[occKey] = dc; else delete DB.dressCodes[occKey];
+    if(CLOUD){
+      if(dc) await sbErr(sb.from("dress_codes").upsert({occ_key:occKey, pkey:dc.key||"custom", name:dc.name||"", colors:dc.colors||[], updated_at:new Date().toISOString()}), "salvar roupa do culto");
+      else   await sbErr(sb.from("dress_codes").delete().eq("occ_key",occKey), "remover roupa do culto");
     }
     save();
   },
@@ -1283,6 +1338,7 @@ function migrate(db){
   if(db && (!db.occPhotos || typeof db.occPhotos!=="object")) db.occPhotos = {};
   if(db && !Array.isArray(db.songs)) db.songs = [];
   if(db && (!db.setlists || typeof db.setlists!=="object")) db.setlists = {};
+  if(db && (!db.dressCodes || typeof db.dressCodes!=="object")) db.dressCodes = {};
   if(db && db.settings){
     if(db.settings.msgArrival===undefined) db.settings.msgArrival="Chegar 1h antes para a passagem de som";
     if(db.settings.msgDress===undefined)   db.settings.msgDress="Devidamente padronizado, ou all black";
@@ -1410,6 +1466,7 @@ function seed(){
     events:[],          // eventos pontuais {id,date,title,time,note}
     schedules:{},       // { occKey: { roomId: [memberId,...] } }
     setlists:{},        // { occKey: [songId,...] }  repertório do culto/evento
+    dressCodes:{},      // { occKey: {key,name,colors:[]} }  roupa/paleta do culto
     swaps:[],           // pedidos de troca
     occPhotos:{}        // { occKey: base64 } fotos por culto/ocorrência
   };
@@ -2504,6 +2561,7 @@ document.addEventListener("click", e=>{
     case "open-song": openSong(id); break;
     case "edit-song": closeModal(); setTimeout(()=>editSong(id),150); break;
     case "open-setlist": closeModal(); setTimeout(()=>openSetlist(key),150); break;
+    case "open-dress": closeModal(); setTimeout(()=>openDress(key),150); break;
     case "set-add": openSetlistPicker(key); break;
     case "set-up": setlistReorder(key, id, -1); break;
     case "set-down": setlistReorder(key, id, 1); break;
@@ -2967,6 +3025,7 @@ function openSchedule(key){
     <div><div style="font-family:var(--font-display);font-weight:700;font-size:16px">${esc(occ.title)}</div>
     <div class="muted-txt">${fmtLong(occ.date)} ${occ.time?"• "+occ.time:""}</div></div></div>
     ${setlistBtn(key)}
+    ${dressBtn(key)}
     ${showPhoto?`<div class="field" style="margin-bottom:14px">
       <div style="display:flex;gap:8px">
         <button type="button" class="btn btn-ghost" id="occPhotoBtn" style="padding:9px 13px;font-size:13px;flex:1">${occPhoto?"Trocar":"Adicionar"} foto do culto</button>
@@ -3073,7 +3132,7 @@ function openScheduleReadOnly(key, occ){
     <div><div style="font-family:var(--font-display);font-weight:700;font-size:16px">${esc(occ.title)}</div>
     <div class="muted-txt">${fmtLong(occ.date)} ${occ.time?"• "+occ.time:""}</div></div></div>`;
 
-  let body = setlistBtn(key);
+  let body = setlistBtn(key)+dressBtn(key);
   const rooms = DB.rooms.filter(r=>roomPeopleIds(key,r.id).length);
   if(!rooms.length){ body = `<p class="muted-txt" style="text-align:center;padding:20px">Escala ainda não definida pelo líder.</p>`; }
   else rooms.forEach(r=>{
@@ -3140,7 +3199,8 @@ function waSchedule(key, occ){
       const m=getMember(btn.dataset.waOne); const r=getRoom(btn.dataset.room);
       const role=(m.role||"").trim() || memberRoleInRoom(key, btn.dataset.room, btn.dataset.waOne) || "Voluntário";
       const arrival=(DB.settings.msgArrival||"").trim(), dress=(DB.settings.msgDress||"").trim();
-      const extras=[]; if(arrival) extras.push("⏰ "+arrival); if(dress) extras.push("👕 "+dress);
+      const extras=[]; if(arrival) extras.push("⏰ "+arrival);
+      const dc=DB.dressCodes[key]; if(dc&&dc.name) extras.push("👕 Roupa: "+dc.name); else if(dress) extras.push("👕 "+dress);
       const extra = extras.length ? "\n\n"+extras.join("\n") : "";
       const msg = `Oi ${m.name.split(" ")[0]}! 💙 Lembrete da escala do ${DB.settings.dept}:\n\n📅 ${fmtLong(occ.date)}\n⛪ ${occ.title}${occ.time?" às "+occ.time:""}\n📍 Área: ${r.name}\n🙋 Função: ${role}${extra}\n\nConto com você! Deus abençoe.`;
       window.open(`https://wa.me/${cleanPhone(m.phone)}?text=${encodeURIComponent(msg)}`,"_blank");
@@ -3821,6 +3881,140 @@ function openStage(songs, startIdx){
     if(Math.abs(dx)>70 && Math.abs(dx)>Math.abs(dy)*1.6){ if(dx<0) goTo(idx+1); else goTo(idx-1); } };
 
   paint();
+}
+
+
+/* =====================================================================
+   ROUPA DO CULTO — paleta de cores para a banda combinar a roupa
+   ===================================================================== */
+const DRESS_PALETTES = [
+  { key:"allblack",  name:"All Black",            vibe:"Clássico do louvor",      colors:["#0E0E10","#2A2A2E"] },
+  { key:"allwhite",  name:"Branco Total",         vibe:"Leve e luminoso",         colors:["#FFFFFF","#F1ECE3"] },
+  { key:"pb",        name:"Preto & Branco",       vibe:"Contraste elegante",      colors:["#111114","#FFFFFF"] },
+  { key:"navy",      name:"Azul Marinho & Branco",vibe:"Sóbrio e clean",          colors:["#1B2A4A","#FFFFFF"] },
+  { key:"jeans",     name:"Jeans & Branco",       vibe:"Despojado",               colors:["#3E5C76","#FFFFFF"] },
+  { key:"earth",     name:"Terroso",              vibe:"Aconchegante",            colors:["#8C6A4A","#C9A27E","#E8D7C3"] },
+  { key:"wine",      name:"Vinho & Preto",        vibe:"Sofisticado",             colors:["#5E1722","#111114"] },
+  { key:"gray",      name:"Cinza & Preto",        vibe:"Discreto",                colors:["#4A4A4F","#1A1A1D"] },
+  { key:"caramel",   name:"Off-white & Caramelo", vibe:"Quentinho",               colors:["#EDE6DA","#B07D4F"] },
+  { key:"olive",     name:"Verde Oliva & Bege",   vibe:"Natural",                 colors:["#4B5320","#D8C9A3"] },
+  { key:"gold",      name:"Dourado & Preto",      vibe:"Festivo / especial",      colors:["#C9A24B","#111114"] },
+  { key:"red",       name:"Vermelho & Preto",     vibe:"Datas marcantes",         colors:["#8E1B1B","#111114"] },
+  { key:"serene",    name:"Azul Serenidade",      vibe:"Suave",                   colors:["#6E8FB5","#FFFFFF"] },
+];
+function dressByKey(k){ return DRESS_PALETTES.find(p=>p.key===k); }
+
+// bolinhas de cor (com aro sutil p/ tons claros aparecerem no fundo escuro)
+function swatchDots(colors, size){
+  size=size||16;
+  return `<span class="sw-dots">${colors.map(c=>
+    `<span class="sw-dot" style="width:${size}px;height:${size}px;background:${c}"></span>`).join("")}</span>`;
+}
+
+// botão na tela do culto (abre o seletor / visual)
+function dressBtn(key){
+  const dc = DB.dressCodes[key];
+  return `<button type="button" class="btn btn-soft btn-block setlist-btn" data-action="open-dress" data-key="${key}" style="margin-bottom:14px">
+    <span style="display:flex;align-items:center;gap:8px">
+      <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M8 3l4 3 4-3 4 4-3 3v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10L4 7z"/></svg>
+      Roupa do culto
+    </span>
+    ${dc ? `<span style="display:flex;align-items:center;gap:8px">${swatchDots(dc.colors,15)}<span class="chip">${esc(dc.name)}</span></span>`
+         : `<span class="chip">definir</span>`}</button>`;
+}
+
+// card de uma paleta no seletor
+function dressCard(p, selKey){
+  const on = selKey===p.key;
+  return `<button type="button" class="dress-card ${on?"on":""}" data-pick="${p.key}">
+    <span class="dc-bar">${p.colors.map(c=>`<span style="background:${c}"></span>`).join("")}</span>
+    <span class="dc-meta"><span class="dc-name">${esc(p.name)}</span><span class="dc-vibe">${esc(p.vibe)}</span></span>
+    <span class="dc-check"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
+  </button>`;
+}
+
+function openDress(key){
+  const occ = resolveOcc(key); if(!occ){ toast("Culto não encontrado","warn"); return; }
+  const leader = isLeader();
+  const cur = DB.dressCodes[key] || null;
+  let sel = cur ? cur.key : null;
+  let customColors = (cur && cur.key==="custom") ? cur.colors.slice() : ["#1B2A4A","#FFFFFF"];
+
+  const head = `<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+    <div class="room-ico" style="width:42px;height:42px;border-radius:12px;background:var(--sky-100);color:var(--sun)">
+      <svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M8 3l4 3 4-3 4 4-3 3v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V10L4 7z"/></svg>
+    </div>
+    <div><div style="font-family:var(--font-display);font-weight:700;font-size:16px">${esc(occ.title)}</div>
+    <div class="muted-txt">${fmtLong(occ.date)} ${occ.time?"• "+occ.time:""}</div></div></div>`;
+
+  function heroHtml(){
+    const p = sel==="custom" ? {name:"Personalizada", colors:customColors, vibe:"Cores escolhidas por você"} : (dressByKey(sel)||null);
+    if(!p) return `<div class="dress-hero empty"><span class="muted-txt">Escolha abaixo a paleta de roupa para este culto.</span></div>`;
+    return `<div class="dress-hero">
+      <div class="dh-bar">${p.colors.map(c=>`<span style="background:${c}"></span>`).join("")}</div>
+      <div class="dh-name">${esc(p.name)}</div>
+      <div class="dh-vibe">${esc(p.vibe||"")}</div>
+      <div class="dh-hint">No dia, todos vêm com roupa nessas cores 👕</div>
+    </div>`;
+  }
+
+  const grid = `<div class="dress-grid">${DRESS_PALETTES.map(p=>dressCard(p,sel)).join("")}
+    <button type="button" class="dress-card custom ${sel==="custom"?"on":""}" data-pick="custom">
+      <span class="dc-bar">${customColors.map(c=>`<span style="background:${c}"></span>`).join("")}</span>
+      <span class="dc-meta"><span class="dc-name">Personalizada</span><span class="dc-vibe">Escolha as cores</span></span>
+      <span class="dc-check"><svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg></span>
+    </button></div>`;
+
+  const customEditor = `<div id="dressCustom" class="dress-custom" style="${sel==="custom"?"":"display:none"}">
+    <div class="section-label" style="margin-top:4px">Cores personalizadas</div>
+    <div class="cc-row">
+      ${customColors.map((c,i)=>`<label class="cc-pick"><input type="color" data-cc="${i}" value="${c}"><span>Cor ${i+1}</span></label>`).join("")}
+    </div></div>`;
+
+  const body = head
+    + `<div id="dressHero">${heroHtml()}</div>`
+    + (leader ? `<div class="section-label" style="margin-top:16px">Paletas</div>` + grid + customEditor
+              : `<p class="muted-txt" style="margin-top:14px">Apenas líderes definem a roupa do culto.</p>`);
+
+  const foot = leader
+    ? `<button class="btn btn-primary btn-block" id="dressSave">${cur?"Atualizar roupa":"Definir roupa do culto"}</button>
+       ${cur?`<button class="btn btn-danger btn-block" id="dressClear" style="margin-top:8px">Remover</button>`:""}`
+    : "";
+  openModal("Roupa do culto", body, foot);
+  if(!leader) return;
+
+  const rerenderHero=()=>{ document.getElementById("dressHero").innerHTML=heroHtml(); };
+  const grid_el=document.querySelector(".dress-grid");
+  grid_el.addEventListener("click", e=>{
+    const c=e.target.closest("[data-pick]"); if(!c) return;
+    sel=c.dataset.pick;
+    grid_el.querySelectorAll(".dress-card").forEach(x=>x.classList.toggle("on", x.dataset.pick===sel));
+    document.getElementById("dressCustom").style.display = sel==="custom" ? "" : "none";
+    rerenderHero();
+  });
+  document.querySelectorAll('#dressCustom input[data-cc]').forEach(inp=>{
+    inp.addEventListener("input",()=>{ customColors[+inp.dataset.cc]=inp.value;
+      // atualiza barra do card custom
+      const cc=document.querySelector('.dress-card.custom .dc-bar');
+      if(cc) cc.innerHTML=customColors.map(c=>`<span style="background:${c}"></span>`).join("");
+      if(sel==="custom") rerenderHero();
+    });
+  });
+  document.getElementById("dressSave").addEventListener("click", async ()=>{
+    if(!sel){ toast("Escolha uma paleta","warn"); return; }
+    const dc = sel==="custom"
+      ? {key:"custom", name:"Personalizada", colors:customColors.slice()}
+      : (()=>{ const p=dressByKey(sel); return {key:p.key, name:p.name, colors:p.colors.slice()}; })();
+    try{ await Data.saveDressCode(key, dc); closeModal(); toast("Roupa do culto definida","good");
+      if(currentView==="calendario") go("calendario"); }
+    catch(e){ toast("Não salvou — "+e.message,"warn"); }
+  });
+  const clr=document.getElementById("dressClear");
+  if(clr) clr.addEventListener("click", async ()=>{
+    try{ await Data.saveDressCode(key, null); closeModal(); toast("Roupa removida","good");
+      if(currentView==="calendario") go("calendario"); }
+    catch(e){ toast("Erro — "+e.message,"warn"); }
+  });
 }
 
 /* =====================================================================
