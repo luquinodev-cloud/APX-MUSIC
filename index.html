@@ -1562,12 +1562,7 @@ function sameDateOtherArea(mid, dateStr, curKey, curRid, curSched){
   return null;
 }
 function occHasMember(key, mid){ const s=schedFor(key); return Object.keys(s).some(rid=>roomPeopleIds(key,rid).includes(mid)); }
-function memberRoleInRoom(key, roomId, mid){
-  const s=roomSlot(key,roomId);
-  if(s.lider===mid) return "Responsável";
-  if(s.monitores.includes(mid)) return "Auxiliar";
-  return null;
-}
+function memberRoleInRoom(key, roomId, mid){ return ""; }
 
 /* Papel vem do Supabase (tabela profiles). O login já só deixa líder entrar,
    então quem está no app é líder. Em modo de teste local, também é líder. */
@@ -1755,8 +1750,7 @@ function hasMyOpenSwap(occKey, roomId, role){
 }
 function swapDesc(s){
   const occ=resolveOcc(s.occKey); const room=getRoom(s.roomId);
-  const papel = s.role==="leader"?"Responsável":"Auxiliar";
-  return `${occ?esc(occ.title):"Culto"} • ${room?esc(room.name):"—"} • ${papel}${occ?" • "+fmtShort(occ.date):""}`;
+  return `${occ?esc(occ.title):"Culto"} • ${room?esc(room.name):"—"}${occ?" • "+fmtShort(occ.date):""}`;
 }
 function swapsHomeHtml(){
   const me=myMemberId();
@@ -1817,11 +1811,10 @@ function openSwapRequest(occKey, roomId, role){
   const occ=resolveOcc(occKey); const room=getRoom(roomId);
   const already=new Set(); DB.rooms.forEach(r=>roomPeopleIds(occKey,r.id).forEach(id=>already.add(id)));
   const cands=DB.members.filter(m=>m.active && m.id!==me.id && m.roomIds.includes(roomId) && !already.has(m.id));
-  const papel=role==="leader"?"Responsável":"Auxiliar";
   const opts = cands.length
     ? cands.map(m=>`<label class="swap-pick"><input type="radio" name="swapCand" value="${m.id}"><span>${ava(m.name,m.id,"width:26px;height:26px;font-size:11px;margin-right:8px")}${esc(m.name)}</span></label>`).join("")
     : `<p class="muted-txt" style="padding:8px 0">Ninguém livre e apto nesta área para esta data.</p>`;
-  const body=`<div class="swap-summary">${occ?esc(occ.title):""} • ${room?esc(room.name):""} • ${papel}<br><span class="muted-txt">${occ?fmtLong(occ.date):""} ${occ&&occ.time?"• "+occ.time:""}</span></div>
+  const body=`<div class="swap-summary">${occ?esc(occ.title):""} • ${room?esc(room.name):""}<br><span class="muted-txt">${occ?fmtLong(occ.date):""} ${occ&&occ.time?"• "+occ.time:""}</span></div>
     <div style="font-size:12.5px;font-weight:700;color:var(--ink-soft);margin:12px 0 6px">Quem pode te substituir?</div>
     <div class="swap-cands">${opts}</div>
     <div class="field" style="margin-top:12px"><label>Recado (opcional)</label><input id="swapNote" placeholder="Ex.: tenho um compromisso nesse dia"></div>`;
@@ -1850,12 +1843,12 @@ function swapWhatsApp(id){
   const other = (s.targetId===myMemberId()) ? getMember(s.requestedBy) : getMember(s.targetId);
   if(!other || !other.phone){ toast("Sem WhatsApp cadastrado","warn"); return; }
   const occ=resolveOcc(s.occKey); const room=getRoom(s.roomId);
-  const quando = occ?fmtLong(occ.date):""; const papel=s.role==="leader"?"Responsável":"Auxiliar";
+  const quando = occ?fmtLong(occ.date):"";
   let msg;
   if(s.targetId===myMemberId()){
-    msg=`Oi ${other.name.split(" ")[0]}! Sobre a troca de ${occ?occ.title:"escala"} (${room?room.name:""} • ${papel}) em ${quando} — recebi seu pedido no app. 💙`;
+    msg=`Oi ${other.name.split(" ")[0]}! Sobre a troca de ${occ?occ.title:"escala"} (${room?room.name:""}) em ${quando} — recebi seu pedido no app. 💙`;
   } else {
-    msg=`Oi ${other.name.split(" ")[0]}! Pedi uma troca da escala: ${occ?occ.title:""} • ${room?room.name:""} • ${papel} em ${quando}. Você consegue cobrir? Se puder, é só abrir o app e aceitar 🙏 — ${DB.settings.dept}`;
+    msg=`Oi ${other.name.split(" ")[0]}! Pedi uma troca da escala: ${occ?occ.title:""} • ${room?room.name:""} em ${quando}. Você consegue cobrir? Se puder, é só abrir o app e aceitar 🙏 — ${DB.settings.dept}`;
   }
   window.open(`https://wa.me/${cleanPhone(other.phone)}?text=${encodeURIComponent(msg)}`,"_blank");
 }
@@ -2459,7 +2452,7 @@ function renderConfig(c){
   DB.rooms.forEach(r=>{
     html += `<div class="room list-tap" data-action="edit-room" data-id="${r.id}">
       <div class="room-ico" style="background:${r.bg};color:${r.fg}">${roomIco(r,24)}</div>
-      <div class="room-info"><div class="room-name">${esc(r.name)}</div><div class="room-age">${esc(r.age)} • 1 responsável + 2 auxiliares</div></div>
+      <div class="room-info"><div class="room-name">${esc(r.name)}</div><div class="room-age">${esc(r.age)} • 1 pessoa</div></div>
       <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:var(--ink-faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M9 18l6-6-6-6"/></svg>
     </div>`;
   });
@@ -2784,7 +2777,7 @@ function editRoom(rid){
     <div class="field"><label>Faixa etária</label><input id="rAge" value="${esc(r.age)}" placeholder="0 a 1 ano"></div>
     <div class="banner" style="background:var(--sky-50);border-color:var(--sky-200);margin-bottom:14px">
       <svg viewBox="0 0 24 24" style="color:var(--sky-600)"><path d="M16 11a4 4 0 1 0-8 0"/><circle cx="12" cy="7" r="0"/><path d="M3 21v-1a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v1"/></svg>
-      <div class="banner-txt" style="color:var(--ink-soft)">Cada área tem no máximo <b style="color:var(--ink)">3 pessoas</b>: 1 responsável + 2 auxiliares.</div>
+      <div class="banner-txt" style="color:var(--ink-soft)">Cada instrumento tem <b style="color:var(--ink)">1 pessoa</b> escalada.</div>
     </div>
     <div class="field"><label>Ícone</label>
       <div class="pick pick-ico" id="rEmoji">${ICON_KEYS.map(k=>`<span class="pick-item ${iconKeyOf(r)===k?"on":""}" data-em="${k}" style="${iconKeyOf(r)===k?"background:var(--sky-500);color:#fff":""}">${iconSVG(k,22)}</span>`).join("")}</div></div>
@@ -2981,38 +2974,28 @@ function openSchedule(key){
   function renderBody(){
     return DB.rooms.map(r=>{
       const slot=sched[r.id];
-      const count=(slot.lider?1:0)+slot.monitores.length;
       const editable=canEditRoom(r.id);
+      const assigned = slot.lider ? getMember(slot.lider) : null;
       const header=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
           <div class="room-ico" style="width:38px;height:38px;border-radius:11px;background:${r.bg};color:${r.fg}">${roomIco(r,20)}</div>
           <div style="flex:1"><div class="room-name" style="font-size:14.5px">${esc(r.name)}</div>
-            <div class="room-age">${count}/3 ${count===3?"✓":""}${editable?"":' • <span style="color:var(--ink-faint)">🔒 outra área</span>'}</div></div>
+            <div class="room-age">${assigned?shortName(assigned):"Sem ninguém escalado"}${editable?"":' • <span style="color:var(--ink-faint)">🔒 outro instrumento</span>'}</div></div>
         </div>`;
       if(!editable){
-        const nm=id=>{ const m=getMember(id); return m?shortName(m):""; };
-        const liderRO = slot.lider?`<span class="pick-item on" style="background:${r.fg}">★ ${nm(slot.lider)}</span>`:'<span class="muted-txt">—</span>';
-        const monRO = slot.monitores.length?slot.monitores.map(id=>`<span class="pick-item on" style="background:${r.fg}">${nm(id)}</span>`).join(""):'<span class="muted-txt">—</span>';
+        const liderRO = slot.lider?`<span class="pick-item on" style="background:${r.fg}">${shortName(getMember(slot.lider))}</span>`:'<span class="muted-txt">—</span>';
         return `<div class="card" style="padding:13px;margin-bottom:11px;opacity:.7">
           ${header}
-          <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:8px 0 6px"><span style="color:var(--sun)">★</span> Responsável</div>
           <div class="pick">${liderRO}</div>
-          <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:12px 0 6px">Auxiliares</div>
-          <div class="pick">${monRO}</div>
         </div>`;
       }
       const avail=availFor(r);
       const liderG = avail.length ? avail.map(m=>{ const on=slot.lider===m.id;
-          return `<span class="pick-item ${on?"on":""}" data-mid="${m.id}" style="${on?`background:${r.fg}`:""}">${on?"★ ":""}${shortName(m)}</span>`; }).join("")
-        : '<span class="muted-txt">Ninguém apto a esta área</span>';
-      const monG = avail.length ? avail.map(m=>{ const on=slot.monitores.includes(m.id);
           return `<span class="pick-item ${on?"on":""}" data-mid="${m.id}" style="${on?`background:${r.fg}`:""}">${shortName(m)}</span>`; }).join("")
-        : '<span class="muted-txt">Ninguém apto a esta área</span>';
+        : '<span class="muted-txt">Ninguém apto a este instrumento</span>';
       return `<div class="card" style="padding:13px;margin-bottom:11px">
         ${header}
-        <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:8px 0 6px"><span style="color:var(--sun)">★</span> Responsável</div>
+        <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:8px 0 6px">Quem toca</div>
         <div class="pick" data-grp="lider" data-room="${r.id}">${liderG}</div>
-        <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:12px 0 6px">Auxiliares <span style="font-weight:500">(até 2)</span></div>
-        <div class="pick" data-grp="monitor" data-room="${r.id}">${monG}</div>
       </div>`;
     }).join("");
   }
@@ -3081,17 +3064,8 @@ function openSchedule(key){
     const grp=grpEl.dataset.grp, rid=grpEl.dataset.room, mid=it.dataset.mid;
     const slot=sched[rid];
     let added=false;
-    if(grp==="lider"){
-      if(slot.lider===mid) slot.lider=null;
-      else { slot.lider=mid; slot.monitores=slot.monitores.filter(x=>x!==mid); added=true; }
-    } else {
-      if(slot.monitores.includes(mid)) slot.monitores=slot.monitores.filter(x=>x!==mid);
-      else {
-        if(slot.lider===mid) slot.lider=null;
-        if(slot.monitores.length>=2){ toast("Máximo de 2 auxiliares por área","warn"); return; }
-        slot.monitores.push(mid); added=true;
-      }
-    }
+    if(slot.lider===mid) slot.lider=null;
+    else { slot.lider=mid; slot.monitores=[]; added=true; }
     paint();
     if(added) checkAssignWarnings(mid, rid);
   });
@@ -3145,10 +3119,7 @@ function openScheduleReadOnly(key, occ){
         <div class="room-ico" style="width:34px;height:34px;border-radius:10px;background:${r.bg};color:${r.fg}">${roomIco(r,18)}</div>
         <div class="room-name" style="font-size:14.5px">${esc(r.name)} ${mineHere?"<span class='chip good'>você</span>":""}</div>
       </div>
-      <div style="font-size:11.5px;font-weight:700;color:var(--ink-faint);margin-bottom:3px">RESPONSÁVEL</div>
-      <div>${slot.lider?chip(slot.lider,true):'<span class="muted-txt" style="font-size:12.5px">—</span>'}</div>
-      <div style="font-size:11.5px;font-weight:700;color:var(--ink-faint);margin:8px 0 3px">AUXILIARES</div>
-      <div>${slot.monitores.length?slot.monitores.map(id=>chip(id,false)).join(""):'<span class="muted-txt" style="font-size:12.5px">—</span>'}</div>
+      <div>${slot.lider?chip(slot.lider,false):'<span class="muted-txt" style="font-size:12.5px">Sem ninguém escalado</span>'}</div>
       ${mineHere?(()=>{ const rk=slot.lider===me.id?"leader":"monitor";
         return hasMyOpenSwap(key,r.id,rk)
           ? `<div class="swap-mini" style="margin-top:10px">⏳ Você pediu troca nesta escala</div>`
@@ -3223,8 +3194,7 @@ function icsForMember(mid, days=60){
     const s=schedFor(o.key);
     const rids=Object.keys(s).filter(rid=>roomPeopleIds(o.key,rid).includes(mid));
     if(!rids.length) return;
-    const partes=rids.map(rid=>{ const r=getRoom(rid); const role=memberRoleInRoom(o.key,rid,mid);
-      return r?`${r.name} (${role})`:""; }).filter(Boolean).join(", ");
+    const partes=rids.map(rid=>{ const r=getRoom(rid); return r?r.name:""; }).filter(Boolean).join(", ");
     const [Y,Mo,Da]=o.date.split("-");
     const t=(o.time||"09:00").split(":");
     const hh=String(t[0]).padStart(2,"0"), mm=String(t[1]||"00").padStart(2,"0");
@@ -3287,7 +3257,7 @@ async function checkTodayReminder(force){
   const mine=[];
   occs.forEach(o=>{ const s=schedFor(o.key);
     Object.keys(s).forEach(rid=>{ if(roomPeopleIds(o.key,rid).includes(me.id)){ const r=getRoom(rid);
-      mine.push(`${o.title} • ${r?r.name:""} • ${memberRoleInRoom(o.key,rid,me.id)}`); } }); });
+      mine.push(`${o.title} • ${r?r.name:""}`); } }); });
   if(!mine.length) return;
   const flag = "notif-midia-"+ymd(today());
   if(!force && localStorage.getItem(flag)) return;
