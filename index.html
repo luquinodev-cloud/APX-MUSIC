@@ -1332,7 +1332,7 @@ function load(){
   return fresh;
 }
 
-/* Normaliza a escala para o formato { lider, monitores[] } (máx 1+2 por sala) */
+/* Normaliza a escala para o formato { lider, monitores[] } (capacidade por área) */
 function migrate(db){
   if(db && !Array.isArray(db.swaps)) db.swaps = [];
   if(db && (!db.occPhotos || typeof db.occPhotos!=="object")) db.occPhotos = {};
@@ -1351,9 +1351,9 @@ function migrate(db){
       for(const rid in rooms){
         const v = rooms[rid];
         if(Array.isArray(v)){
-          rooms[rid] = { lider: v[0]||null, monitores: v.slice(1,3) };
+          rooms[rid] = { lider: v[0]||null, monitores: v.slice(1,8) };
         } else if(v && typeof v==="object"){
-          rooms[rid] = { lider: v.lider||null, monitores: (v.monitores||[]).slice(0,2) };
+          rooms[rid] = { lider: v.lider||null, monitores: (v.monitores||[]).slice(0,7) };
         }
       }
     }
@@ -1524,7 +1524,7 @@ function upcomingOccs(days=21){
 }
 function schedFor(key){ return DB.schedules[key] || {}; }
 
-/* Slot de uma sala: 1 líder + até 2 monitores (máx 3) */
+/* Slot de uma área: lider + monitores[] (total = capacidade da área) */
 function roomSlot(key, roomId){
   const v = schedFor(key)[roomId];
   if(!v) return { lider:null, monitores:[] };
@@ -2771,13 +2771,15 @@ const ROOM_COLORS = [["#FF7AA226","#FF7AA2"],["#FFA94D26","#FFA94D"],["#B98BE626
 // 7 cores chamativas para os eventos do calendário (o líder escolhe)
 const EVENT_COLORS = ["#FF3B6B","#FF8A1E","#FFD23F","#28D17C","#17C3D6","#3D8BF0","#B26BFF"];
 function editRoom(rid){
-  const r = rid ? getRoom(rid) : {name:"",age:"",emoji:"music",bg:ROOM_COLORS[0][0],fg:ROOM_COLORS[0][1],need:2};
+  const r = rid ? getRoom(rid) : {name:"",age:"",emoji:"music",bg:ROOM_COLORS[0][0],fg:ROOM_COLORS[0][1],need:1};
   const body = `
     <div class="field"><label>Nome da área</label><input id="rName" value="${esc(r.name)}" placeholder="Ex.: Berçário"></div>
-    <div class="field"><label>Faixa etária</label><input id="rAge" value="${esc(r.age)}" placeholder="0 a 1 ano"></div>
+    <div class="field"><label>Descrição</label><input id="rAge" value="${esc(r.age)}" placeholder="Ex.: Voz principal"></div>
+    <div class="field"><label>Capacidade — quantas pessoas podem ser escaladas</label>
+      <input id="rNeed" type="number" inputmode="numeric" min="1" max="8" value="${r.need||1}" placeholder="1"></div>
     <div class="banner" style="background:var(--sky-50);border-color:var(--sky-200);margin-bottom:14px">
-      <svg viewBox="0 0 24 24" style="color:var(--sky-600)"><path d="M16 11a4 4 0 1 0-8 0"/><circle cx="12" cy="7" r="0"/><path d="M3 21v-1a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v1"/></svg>
-      <div class="banner-txt" style="color:var(--ink-soft)">Cada instrumento tem <b style="color:var(--ink)">1 pessoa</b> escalada.</div>
+      <svg viewBox="0 0 24 24" style="color:var(--sky-600)"><path d="M16 11a4 4 0 1 0-8 0"/><path d="M3 21v-1a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v1"/></svg>
+      <div class="banner-txt" style="color:var(--ink-soft)">Instrumentos geralmente são <b style="color:var(--ink)">1</b>. Para <b style="color:var(--ink)">Backing vocal</b>, use 4. Cantor(a) principal = 1.</div>
     </div>
     <div class="field"><label>Ícone</label>
       <div class="pick pick-ico" id="rEmoji">${ICON_KEYS.map(k=>`<span class="pick-item ${iconKeyOf(r)===k?"on":""}" data-em="${k}" style="${iconKeyOf(r)===k?"background:var(--sky-500);color:#fff":""}">${iconSVG(k,22)}</span>`).join("")}</div></div>
@@ -2799,7 +2801,7 @@ function editRoom(rid){
   document.getElementById("rSave").addEventListener("click", async ()=>{
     const name=document.getElementById("rName").value.trim();
     if(!name){ toast("Dê um nome para a área","warn"); return; }
-    const data={ name, age:document.getElementById("rAge").value.trim(), need:3, emoji:em, bg, fg };
+    const data={ name, age:document.getElementById("rAge").value.trim(), need:Math.max(1, Math.min(8, parseInt(document.getElementById("rNeed").value,10)||1)), emoji:em, bg, fg };
     const room = rid ? {id:rid,...data} : {id:uid(),...data};
     try{ await Data.saveRoom(room, !rid); closeModal(); go(currentView==="config"?"config":"home"); toast(rid?"Área atualizada":"Área criada","good"); }
     catch(e){ toast("Não salvou — "+e.message,"warn"); }
@@ -2974,28 +2976,29 @@ function openSchedule(key){
   function renderBody(){
     return DB.rooms.map(r=>{
       const slot=sched[r.id];
+      const cap=Math.max(1, r.need||1);
       const editable=canEditRoom(r.id);
-      const assigned = slot.lider ? getMember(slot.lider) : null;
+      const chosen=[slot.lider, ...slot.monitores].filter(Boolean);
+      const names = chosen.map(id=>{ const m=getMember(id); return m?shortName(m):""; }).filter(Boolean).join(", ");
+      const sub = chosen.length ? (cap>1 ? `${names} • ${chosen.length}/${cap}` : names) : "Sem ninguém escalado";
       const header=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
           <div class="room-ico" style="width:38px;height:38px;border-radius:11px;background:${r.bg};color:${r.fg}">${roomIco(r,20)}</div>
           <div style="flex:1"><div class="room-name" style="font-size:14.5px">${esc(r.name)}</div>
-            <div class="room-age">${assigned?shortName(assigned):"Sem ninguém escalado"}${editable?"":' • <span style="color:var(--ink-faint)">🔒 outro instrumento</span>'}</div></div>
+            <div class="room-age">${sub}${editable?"":' • <span style="color:var(--ink-faint)">🔒 outra área</span>'}</div></div>
         </div>`;
       if(!editable){
-        const liderRO = slot.lider?`<span class="pick-item on" style="background:${r.fg}">${shortName(getMember(slot.lider))}</span>`:'<span class="muted-txt">—</span>';
-        return `<div class="card" style="padding:13px;margin-bottom:11px;opacity:.7">
-          ${header}
-          <div class="pick">${liderRO}</div>
-        </div>`;
+        const ro = chosen.length ? chosen.map(id=>`<span class="pick-item on" style="background:${r.fg}">${shortName(getMember(id))}</span>`).join("") : '<span class="muted-txt">—</span>';
+        return `<div class="card" style="padding:13px;margin-bottom:11px;opacity:.7">${header}<div class="pick">${ro}</div></div>`;
       }
       const avail=availFor(r);
-      const liderG = avail.length ? avail.map(m=>{ const on=slot.lider===m.id;
+      const picks = avail.length ? avail.map(m=>{ const on=chosen.includes(m.id);
           return `<span class="pick-item ${on?"on":""}" data-mid="${m.id}" style="${on?`background:${r.fg}`:""}">${shortName(m)}</span>`; }).join("")
-        : '<span class="muted-txt">Ninguém apto a este instrumento</span>';
+        : '<span class="muted-txt">Ninguém apto a esta área</span>';
+      const label = cap>1 ? `Escalados <span style="font-weight:500">(até ${cap})</span>` : "Escalado";
       return `<div class="card" style="padding:13px;margin-bottom:11px">
         ${header}
-        <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:8px 0 6px">Quem toca</div>
-        <div class="pick" data-grp="lider" data-room="${r.id}">${liderG}</div>
+        <div style="font-size:12px;font-weight:700;color:var(--ink-soft);margin:8px 0 6px">${label}</div>
+        <div class="pick" data-grp="lider" data-room="${r.id}" data-cap="${cap}">${picks}</div>
       </div>`;
     }).join("");
   }
@@ -3061,11 +3064,17 @@ function openSchedule(key){
   wrap.addEventListener("click", e=>{
     const it=e.target.closest(".pick-item[data-mid]"); if(!it) return;
     const grpEl=it.closest("[data-grp]"); if(!grpEl) return;
-    const grp=grpEl.dataset.grp, rid=grpEl.dataset.room, mid=it.dataset.mid;
+    const rid=grpEl.dataset.room, mid=it.dataset.mid;
+    const cap=Math.max(1, parseInt(grpEl.dataset.cap,10)||1);
     const slot=sched[rid];
+    let chosen=[slot.lider, ...slot.monitores].filter(Boolean);
     let added=false;
-    if(slot.lider===mid) slot.lider=null;
-    else { slot.lider=mid; slot.monitores=[]; added=true; }
+    if(chosen.includes(mid)){ chosen=chosen.filter(x=>x!==mid); }
+    else if(cap===1){ chosen=[mid]; added=true; }
+    else if(chosen.length>=cap){ toast(`Máximo de ${cap} pessoas nesta área`,"warn"); return; }
+    else { chosen.push(mid); added=true; }
+    slot.lider = chosen[0]||null;
+    slot.monitores = chosen.slice(1);
     paint();
     if(added) checkAssignWarnings(mid, rid);
   });
@@ -3119,7 +3128,7 @@ function openScheduleReadOnly(key, occ){
         <div class="room-ico" style="width:34px;height:34px;border-radius:10px;background:${r.bg};color:${r.fg}">${roomIco(r,18)}</div>
         <div class="room-name" style="font-size:14.5px">${esc(r.name)} ${mineHere?"<span class='chip good'>você</span>":""}</div>
       </div>
-      <div>${slot.lider?chip(slot.lider,false):'<span class="muted-txt" style="font-size:12.5px">Sem ninguém escalado</span>'}</div>
+      <div>${[slot.lider,...slot.monitores].filter(Boolean).length?[slot.lider,...slot.monitores].filter(Boolean).map(id=>chip(id,false)).join(""):'<span class="muted-txt" style="font-size:12.5px">Sem ninguém escalado</span>'}</div>
       ${mineHere?(()=>{ const rk=slot.lider===me.id?"leader":"monitor";
         return hasMyOpenSwap(key,r.id,rk)
           ? `<div class="swap-mini" style="margin-top:10px">⏳ Você pediu troca nesta escala</div>`
