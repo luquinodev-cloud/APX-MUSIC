@@ -841,19 +841,20 @@ body.stage-open{ overflow:hidden; }
 .dh-hint{ font-size:12px; color:var(--ink-faint); padding:8px 14px 14px; }
 
 /* grade de paletas */
-.dress-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-.dress-card{ display:flex; align-items:center; gap:10px; padding:10px; border-radius:var(--r-sm);
+.dress-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:9px; }
+@media (max-width:360px){ .dress-grid{ grid-template-columns:1fr; } }
+.dress-card{ display:flex; align-items:center; gap:9px; padding:9px; padding-right:26px; border-radius:var(--r-sm);
   border:1.5px solid var(--line); background:var(--card); cursor:pointer; text-align:left;
   position:relative; transition:border-color .15s, transform .12s; }
 .dress-card:active{ transform:scale(.98); }
-.dress-card .dc-bar{ flex:none; width:44px; height:44px; border-radius:11px; overflow:hidden;
+.dress-card .dc-bar{ flex:none; width:40px; height:40px; border-radius:10px; overflow:hidden;
   display:flex; flex-direction:column; box-shadow:0 0 0 1px rgba(255,255,255,.10); }
 .dress-card .dc-bar span{ flex:1; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
 .dc-meta{ display:flex; flex-direction:column; min-width:0; flex:1; }
-.dc-name{ font-family:var(--font-display); font-weight:700; font-size:13.5px; color:var(--ink);
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-name{ font-family:var(--font-display); font-weight:700; font-size:13px; color:var(--ink);
+  line-height:1.18; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .dc-vibe{ font-size:11px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.dc-check{ position:absolute; top:8px; right:8px; width:20px; height:20px; border-radius:50%;
+.dc-check{ position:absolute; top:50%; transform:translateY(-50%); right:8px; width:20px; height:20px; border-radius:50%;
   border:2px solid var(--line); display:grid; place-items:center; background:var(--card); }
 .dc-check svg{ width:12px; height:12px; fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; opacity:0; }
 .dress-card.on{ border-color:var(--sky-500); }
@@ -867,6 +868,17 @@ body.stage-open{ overflow:hidden; }
 .cc-pick input[type=color]{ width:54px; height:54px; border:none; border-radius:14px; background:none; cursor:pointer; padding:0; }
 .cc-pick input[type=color]::-webkit-color-swatch-wrapper{ padding:0; }
 .cc-pick input[type=color]::-webkit-color-swatch{ border:1px solid var(--line); border-radius:14px; }
+
+/* ---------- Capacidade da área (stepper) ---------- */
+.cap-row{ display:flex; align-items:center; gap:10px; }
+.cap-btn{ width:46px; height:46px; flex:none; border-radius:13px; border:1.5px solid var(--line);
+  background:var(--card); color:var(--sun); font-size:24px; font-weight:700; line-height:1;
+  display:grid; place-items:center; cursor:pointer; transition:transform .1s, border-color .15s; }
+.cap-btn:active{ transform:scale(.92); }
+.cap-row input#rNeed{ width:70px; text-align:center; font-family:var(--font-display); font-weight:800;
+  font-size:20px; padding:11px 0; border-radius:13px; background:var(--card); border:1.5px solid var(--line); color:var(--ink); }
+.cap-row input#rNeed:focus{ outline:none; border-color:var(--sky-500); }
+.cap-hint{ font-size:13px; color:var(--ink-soft); font-weight:600; }
 
 </style>
 </head>
@@ -1067,7 +1079,7 @@ const Data = {
     ]);
     for(const r of [rooms,services,events,members,mrooms,assigns]) if(r.error) throw new Error(r.error.message);
 
-    DB.rooms = (rooms.data||[]).map(r=>({id:r.id,name:r.name,age:r.age||"",emoji:r.emoji||"music",bg:r.bg||"#EAF4FC",fg:r.fg||"#2E86D6",need:3,sort:r.sort||0}))
+    DB.rooms = (rooms.data||[]).map(r=>({id:r.id,name:r.name,age:r.age||"",emoji:r.emoji||"music",bg:r.bg||"#EAF4FC",fg:r.fg||"#2E86D6",need:r.need||1,sort:r.sort||0}))
       .sort((a,b)=>(a.sort||0)-(b.sort||0));
     DB.services = (services.data||[]).map(s=>({id:s.id,name:s.name,weekday:s.weekday,time:s.time||"",color:s.color||"#4DA3E8"}));
     DB.events = (events.data||[]).map(e=>({id:e.id,date:e.date,title:e.title,time:e.time||"",note:e.note||"",photo:"",color:e.color||"#FF8A1E",kind:e.kind||"evento",place:e.place||""}));
@@ -1136,7 +1148,7 @@ const Data = {
 
   async seedDefaults(){
     const s = seed();
-    await sbErr(sb.from("rooms").insert(s.rooms.map((r,i)=>({id:r.id,name:r.name,age:r.age,emoji:r.emoji,bg:r.bg,fg:r.fg,need:3,sort:i}))), "popular salas");
+    await sbErr(sb.from("rooms").insert(s.rooms.map((r,i)=>({id:r.id,name:r.name,age:r.age,emoji:r.emoji,bg:r.bg,fg:r.fg,need:r.need||1,sort:i}))), "popular salas");
     await sbErr(sb.from("services").insert(s.services.map(x=>({id:x.id,name:x.name,weekday:x.weekday,time:x.time,color:x.color}))), "popular cultos");
     try{ if(s.songs.length) await sbErr(sb.from("songs").insert(s.songs.map(x=>({id:x.id,title:x.title,artist:x.artist,song_key:x.key,bpm:x.bpm,capo:x.capo,tags:x.tags,notes:x.notes,cifra:x.cifra,youtube:x.youtube,spotify:x.spotify}))), "popular músicas"); }catch(e){}
     DB.rooms=s.rooms; DB.services=s.services; DB.events=[]; DB.members=[]; DB.schedules={}; DB.songs=s.songs; DB.setlists={}; save();
@@ -1163,7 +1175,7 @@ const Data = {
   },
 
   async saveRoom(r, isNew){
-    if(CLOUD){ const row={id:r.id,name:r.name,age:r.age||null,emoji:r.emoji,bg:r.bg,fg:r.fg,need:3};
+    if(CLOUD){ const row={id:r.id,name:r.name,age:r.age||null,emoji:r.emoji,bg:r.bg,fg:r.fg,need:r.need||1};
       if(isNew) await sbErr(sb.from("rooms").insert(row),"criar sala"); else await sbErr(sb.from("rooms").update(row).eq("id",r.id),"salvar sala"); }
     if(isNew) DB.rooms.push(r); else Object.assign(getRoom(r.id), r); save();
   },
@@ -1426,7 +1438,8 @@ function occEmoji(type){ return type==="ensaio"?"🎧":type==="evento"?"🎉":"�
 /* ---------------- Dados iniciais ---------------- */
 function seed(){
   const rooms = [
-    {id:uid(), name:"Vocal",    age:"Voz principal",   emoji:"mic-vocal", bg:"#FF7AA226", fg:"#FF7AA2", need:2},
+    {id:uid(), name:"Cantor(a)",     age:"", emoji:"mic-vocal",   bg:"#FF7AA226", fg:"#FF7AA2", need:1},
+    {id:uid(), name:"Backing vocal",  age:"", emoji:"mic",         bg:"#C77DFF26", fg:"#C77DFF", need:4},
     {id:uid(), name:"Guitarra", age:"Guitarra",        emoji:"guitar", bg:"#FFA94D26", fg:"#FFA94D", need:1},
     {id:uid(), name:"Baixo",    age:"Baixo",           emoji:"audio-lines", bg:"#B98BE626", fg:"#B98BE6", need:1},
     {id:uid(), name:"Bateria",  age:"Bateria",         emoji:"drum", bg:"#FF6B6B26", fg:"#FF6B6B", need:1},
@@ -1708,7 +1721,7 @@ function renderHome(c){
     const qtd = DB.members.filter(m=>m.active && m.roomIds.includes(r.id)).length;
     html += `<div class="room">
       <div class="room-ico" style="background:${r.bg};color:${r.fg}">${roomIco(r,24)}</div>
-      <div class="room-info"><div class="room-name">${esc(r.name)}</div><div class="room-age">${esc(r.age)}</div></div>
+      <div class="room-info"><div class="room-name">${esc(r.name)}</div><div class="room-age">${capLabel(r)}</div></div>
       <div class="room-count"><span class="chip muted">${qtd} aptos</span></div>
     </div>`;
   });
@@ -2452,7 +2465,7 @@ function renderConfig(c){
   DB.rooms.forEach(r=>{
     html += `<div class="room list-tap" data-action="edit-room" data-id="${r.id}">
       <div class="room-ico" style="background:${r.bg};color:${r.fg}">${roomIco(r,24)}</div>
-      <div class="room-info"><div class="room-name">${esc(r.name)}</div><div class="room-age">${esc(r.age)} • 1 pessoa</div></div>
+      <div class="room-info"><div class="room-name">${esc(r.name)}</div><div class="room-age">${capLabel(r)}</div></div>
       <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:var(--ink-faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M9 18l6-6-6-6"/></svg>
     </div>`;
   });
@@ -2770,16 +2783,21 @@ function roomIco(r, size){ return iconSVG(iconKeyOf(r), size); }
 const ROOM_COLORS = [["#FF7AA226","#FF7AA2"],["#FFA94D26","#FFA94D"],["#B98BE626","#B98BE6"],["#FF6B6B26","#FF6B6B"],["#45C7D626","#45C7D6"],["#4CC38A26","#4CC38A"]];
 // 7 cores chamativas para os eventos do calendário (o líder escolhe)
 const EVENT_COLORS = ["#FF3B6B","#FF8A1E","#FFD23F","#28D17C","#17C3D6","#3D8BF0","#B26BFF"];
+function capLabel(r){ const n=Math.max(1, r.need||1); return n===1 ? "1 pessoa" : `até ${n} pessoas`; }
 function editRoom(rid){
   const r = rid ? getRoom(rid) : {name:"",age:"",emoji:"music",bg:ROOM_COLORS[0][0],fg:ROOM_COLORS[0][1],need:1};
   const body = `
-    <div class="field"><label>Nome da área</label><input id="rName" value="${esc(r.name)}" placeholder="Ex.: Berçário"></div>
-    <div class="field"><label>Descrição</label><input id="rAge" value="${esc(r.age)}" placeholder="Ex.: Voz principal"></div>
-    <div class="field"><label>Capacidade — quantas pessoas podem ser escaladas</label>
-      <input id="rNeed" type="number" inputmode="numeric" min="1" max="8" value="${r.need||1}" placeholder="1"></div>
+    <div class="field"><label>Nome da área</label><input id="rName" value="${esc(r.name)}" placeholder="Ex.: Guitarra, Cantor(a), Backing vocal"></div>
+    <div class="field"><label>Quantas pessoas podem ser escaladas</label>
+      <div class="cap-row">
+        <button type="button" class="cap-btn" id="rNeedMinus">−</button>
+        <input id="rNeed" type="number" inputmode="numeric" min="1" max="8" value="${r.need||1}">
+        <button type="button" class="cap-btn" id="rNeedPlus">+</button>
+        <span class="cap-hint" id="rNeedHint"></span>
+      </div></div>
     <div class="banner" style="background:var(--sky-50);border-color:var(--sky-200);margin-bottom:14px">
-      <svg viewBox="0 0 24 24" style="color:var(--sky-600)"><path d="M16 11a4 4 0 1 0-8 0"/><path d="M3 21v-1a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5v1"/></svg>
-      <div class="banner-txt" style="color:var(--ink-soft)">Instrumentos geralmente são <b style="color:var(--ink)">1</b>. Para <b style="color:var(--ink)">Backing vocal</b>, use 4. Cantor(a) principal = 1.</div>
+      <svg viewBox="0 0 24 24" style="color:var(--sky-600)"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <div class="banner-txt" style="color:var(--ink-soft)">Quantos tocam/cantam nesta área. Ex.: <b style="color:var(--ink)">2 guitarras</b>, <b style="color:var(--ink)">2 teclados</b>, <b style="color:var(--ink)">Backing vocal = 4</b>, Cantor(a) = 1.</div>
     </div>
     <div class="field"><label>Ícone</label>
       <div class="pick pick-ico" id="rEmoji">${ICON_KEYS.map(k=>`<span class="pick-item ${iconKeyOf(r)===k?"on":""}" data-em="${k}" style="${iconKeyOf(r)===k?"background:var(--sky-500);color:#fff":""}">${iconSVG(k,22)}</span>`).join("")}</div></div>
@@ -2791,6 +2809,13 @@ function editRoom(rid){
   openModal(rid?"Editar área":"Nova área", body, foot);
 
   let em=r.emoji, bg=r.bg, fg=r.fg;
+  const needIn=document.getElementById("rNeed"), needHint=document.getElementById("rNeedHint");
+  const updNeedHint=()=>{ const n=Math.max(1,Math.min(8,parseInt(needIn.value,10)||1)); needHint.textContent = n===1?"pessoa":"pessoas"; };
+  const setNeed=v=>{ needIn.value=Math.max(1,Math.min(8,v)); updNeedHint(); };
+  updNeedHint();
+  document.getElementById("rNeedMinus").addEventListener("click",()=>setNeed((parseInt(needIn.value,10)||1)-1));
+  document.getElementById("rNeedPlus").addEventListener("click",()=>setNeed((parseInt(needIn.value,10)||1)+1));
+  needIn.addEventListener("input",updNeedHint);
   document.getElementById("rEmoji").addEventListener("click",e=>{ const it=e.target.closest(".pick-item"); if(!it)return;
     document.querySelectorAll("#rEmoji .pick-item").forEach(x=>{x.classList.remove("on");x.style.background="";x.style.color="";});
     it.classList.add("on"); it.style.background="var(--sky-500)"; it.style.color="#fff"; em=it.dataset.em; });
@@ -2801,7 +2826,7 @@ function editRoom(rid){
   document.getElementById("rSave").addEventListener("click", async ()=>{
     const name=document.getElementById("rName").value.trim();
     if(!name){ toast("Dê um nome para a área","warn"); return; }
-    const data={ name, age:document.getElementById("rAge").value.trim(), need:Math.max(1, Math.min(8, parseInt(document.getElementById("rNeed").value,10)||1)), emoji:em, bg, fg };
+    const data={ name, age:"", need:Math.max(1, Math.min(8, parseInt(document.getElementById("rNeed").value,10)||1)), emoji:em, bg, fg };
     const room = rid ? {id:rid,...data} : {id:uid(),...data};
     try{ await Data.saveRoom(room, !rid); closeModal(); go(currentView==="config"?"config":"home"); toast(rid?"Área atualizada":"Área criada","good"); }
     catch(e){ toast("Não salvou — "+e.message,"warn"); }
