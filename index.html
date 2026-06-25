@@ -1879,9 +1879,8 @@ function buildScheduleBlocks(occs, rooms){
   })).filter(b=>b.rooms.length);
 }
 function peopleLine(rm){
-  const resp = "★ " + (rm.lider?rm.lider.name:"—");
-  const aux  = rm.aux.length ? ("Aux: "+rm.aux.map(m=>m.name).join(", ")) : "";
-  return aux ? (resp+"    "+aux) : resp;
+  const all=[rm.lider?rm.lider.name:null, ...rm.aux.map(m=>m.name)].filter(Boolean);
+  return all.length?all.join(", "):"—";
 }
 function roundRectPath(ctx,x,y,w,h,r){ ctx.beginPath();
   ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
@@ -1951,7 +1950,7 @@ function scheduleText(occs, rooms, subtitle){
       const slot=roomSlot(o.key,r.id);
       const resp=slot.lider?getMember(slot.lider):null;
       const aux=slot.monitores.map(id=>getMember(id)).filter(Boolean).map(m=>m.name);
-      t+="• "+r.name+": ★ "+(resp?resp.name:"—")+(aux.length?" | "+aux.join(", "):"")+"\n";
+      t+="• "+r.name+": "+([resp?resp.name:null,...aux].filter(Boolean).join(", ")||"—")+"\n";
     });
   });
   return t;
@@ -2568,6 +2567,7 @@ document.addEventListener("click", e=>{
     case "edit-song": closeModal(); setTimeout(()=>editSong(id),150); break;
     case "open-setlist": closeModal(); setTimeout(()=>openSetlist(key),150); break;
     case "open-dress": closeModal(); setTimeout(()=>openDress(key),150); break;
+    case "export-occ": closeModal(); setTimeout(()=>shareOccSchedule(key),150); break;
     case "set-add": openSetlistPicker(key); break;
     case "set-up": setlistReorder(key, id, -1); break;
     case "set-down": setlistReorder(key, id, 1); break;
@@ -3037,6 +3037,7 @@ function openSchedule(key){
     <div class="muted-txt">${fmtLong(occ.date)} ${occ.time?"• "+occ.time:""}</div></div></div>
     ${setlistBtn(key)}
     ${dressBtn(key)}
+    ${exportBtn(key)}
     ${showPhoto?`<div class="field" style="margin-bottom:14px">
       <div style="display:flex;gap:8px">
         <button type="button" class="btn btn-ghost" id="occPhotoBtn" style="padding:9px 13px;font-size:13px;flex:1">${occPhoto?"Trocar":"Adicionar"} foto do culto</button>
@@ -3140,7 +3141,7 @@ function openScheduleReadOnly(key, occ){
     <div><div style="font-family:var(--font-display);font-weight:700;font-size:16px">${esc(occ.title)}</div>
     <div class="muted-txt">${fmtLong(occ.date)} ${occ.time?"• "+occ.time:""}</div></div></div>`;
 
-  let body = setlistBtn(key)+dressBtn(key);
+  let body = setlistBtn(key)+dressBtn(key)+exportBtn(key);
   const rooms = DB.rooms.filter(r=>roomPeopleIds(key,r.id).length);
   if(!rooms.length){ body = `<p class="muted-txt" style="text-align:center;padding:20px">Escala ainda não definida pelo líder.</p>`; }
   else rooms.forEach(r=>{
@@ -4019,6 +4020,187 @@ function openDress(key){
       if(currentView==="calendario") go("calendario"); }
     catch(e){ toast("Erro — "+e.message,"warn"); }
   });
+}
+
+
+/* =====================================================================
+   EXPORTAR ESCALA DO DIA/EVENTO (PDF/imagem) — foto, paleta, integrantes, músicas
+   ===================================================================== */
+function exportBtn(key){
+  return `<button type="button" class="btn btn-soft btn-block setlist-btn" data-action="export-occ" data-key="${key}" style="margin-bottom:14px">
+    <span style="display:flex;align-items:center;gap:8px">
+      <svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 13h6M9 17h4"/></svg>
+      Exportar em PDF
+    </span><span class="chip">do culto</span></button>`;
+}
+
+function paintOcc(ctx, D, draw){
+  const W=720, M=34, innerW=W-2*M;
+  let y;
+  if(D.photoImg){
+    const bh=200;
+    if(draw){
+      ctx.save(); roundRectPath(ctx,M,24,innerW,bh,14); ctx.clip();
+      const img=D.photoImg, ar=img.width/img.height, bar=innerW/bh; let dw,dh,dx,dy;
+      if(ar>bar){ dh=bh; dw=bh*ar; dx=M-(dw-innerW)/2; dy=24; } else { dw=innerW; dh=innerW/ar; dx=M; dy=24-(dh-bh)/2; }
+      ctx.drawImage(img,dx,dy,dw,dh); ctx.restore();
+      roundRectPath(ctx,M,24,innerW,bh,14); ctx.lineWidth=1; ctx.strokeStyle="#e6e9ee"; ctx.stroke();
+    }
+    y=24+bh+26;
+  } else { y=46; }
+
+  if(draw){ ctx.textBaseline="alphabetic"; ctx.fillStyle="#6B7785"; ctx.font='600 13px '+SFONT;
+    ctx.fillText((DB.settings.church+" • "+DB.settings.dept).toUpperCase(), M, y); }
+  y+=32;
+  if(draw){ ctx.fillStyle="#15324f"; ctx.font='800 28px '+SFONT; ctx.fillText(D.occ.title, M, y); }
+  y+=28;
+  const sub = fmtLong(D.occ.date)+(D.occ.time?" • "+D.occ.time:"")+(D.place?" • "+D.place:"");
+  if(draw){ ctx.fillStyle="#1E50C8"; ctx.font='700 15px '+SFONT; ctx.fillText(sub, M, y); }
+  y+=30;
+
+  // Roupa do culto
+  if(D.dress){
+    if(draw){ ctx.fillStyle="#6B7785"; ctx.font='700 12px '+SFONT; ctx.fillText("ROUPA DO CULTO", M, y); }
+    y+=18;
+    const sw=32, gap=8; let x=M;
+    (D.dress.colors||[]).forEach(c=>{ if(draw){ roundRectPath(ctx,x,y,sw,sw,9); ctx.fillStyle=c; ctx.fill();
+      ctx.lineWidth=1; ctx.strokeStyle="rgba(0,0,0,.18)"; ctx.stroke(); } x+=sw+gap; });
+    if(draw){ ctx.fillStyle="#15324f"; ctx.font='700 15px '+SFONT; ctx.textBaseline="middle";
+      ctx.fillText(D.dress.name||"", x+6, y+sw/2); ctx.textBaseline="alphabetic"; }
+    y+=sw+24;
+  }
+
+  // Escala (integrantes por área)
+  if(D.band.length){
+    if(draw){ ctx.fillStyle="#15324f"; ctx.font='800 17px '+SFONT; ctx.fillText("Escala", M, y); }
+    y+=26;
+    D.band.forEach(rm=>{
+      if(draw){ ctx.beginPath(); ctx.arc(M+6, y-4, 5, 0, Math.PI*2); ctx.fillStyle=rm.r.fg; ctx.fill();
+        ctx.fillStyle="#15324f"; ctx.font='700 14.5px '+SFONT; ctx.fillText(rm.r.name, M+20, y); }
+      y+=20;
+      ctx.font='14px '+SFONT;
+      wrapText(ctx, rm.people.length?rm.people.join(", "):"—", innerW-24).forEach(ln=>{
+        if(draw){ ctx.fillStyle="#3a4654"; ctx.font='14px '+SFONT; ctx.fillText(ln, M+20, y); }
+        y+=19;
+      });
+      y+=9;
+    });
+    y+=6;
+  }
+
+  // Repertório
+  if(D.songs.length){
+    if(draw){ ctx.fillStyle="#15324f"; ctx.font='800 17px '+SFONT; ctx.fillText("Repertório", M, y); }
+    y+=26;
+    D.songs.forEach((s,i)=>{
+      const meta=[]; if(s.key)meta.push("Tom "+s.key); if(s.bpm)meta.push(s.bpm+" BPM");
+      ctx.font='14.5px '+SFONT;
+      wrapText(ctx, (i+1)+". "+s.title+(meta.length?"  ("+meta.join(", ")+")":""), innerW-8).forEach((ln,li)=>{
+        if(draw){ ctx.fillStyle="#3a4654"; ctx.font='14.5px '+SFONT; ctx.fillText(ln, M+(li?16:4), y); }
+        y+=21;
+      });
+    });
+    y+=10;
+  }
+
+  // Observações
+  if(D.note){
+    ctx.font='italic 13px '+SFONT;
+    wrapText(ctx, "Obs.: "+D.note, innerW).forEach(ln=>{ if(draw){ ctx.fillStyle="#6B7785"; ctx.font='italic 13px '+SFONT; ctx.fillText(ln, M, y); } y+=18; });
+    y+=8;
+  }
+
+  if(draw){ ctx.fillStyle="#9AA6B2"; ctx.font='12px '+SFONT;
+    ctx.fillText("Gerado pelo APX MUSIC • "+DB.settings.church, M, y+6); }
+  y+=26;
+  return Math.ceil(y);
+}
+
+function buildOccCanvas(key){
+  return new Promise(resolve=>{
+    const occ=resolveOcc(key); if(!occ){ resolve(null); return; }
+    const rooms=DB.rooms.filter(r=>roomPeopleIds(key,r.id).length);
+    const band=rooms.map(r=>{ const s=roomSlot(key,r.id);
+      const people=[s.lider, ...s.monitores].filter(Boolean).map(id=>{ const m=getMember(id); return m?m.name:""; }).filter(Boolean);
+      return { r, people }; });
+    const songs=setlistOf(key).map(s=>({title:s.title,key:s.key,bpm:s.bpm}));
+    const dress=DB.dressCodes[key]||null;
+    const D={occ, photoImg:null, dress, band, songs, note:occ.note||"", place:occ.place||""};
+    const finish=(img)=>{
+      D.photoImg=img||null;
+      const probe=document.createElement("canvas").getContext("2d");
+      if(!probe){ resolve(null); return; }
+      const W=720, scale=2, H=paintOcc(probe, D, false);
+      const cv=document.createElement("canvas"); cv.width=W*scale; cv.height=H*scale;
+      const ctx=cv.getContext("2d"); ctx.scale(scale,scale);
+      ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle=occ.color||"#1E50C8"; ctx.fillRect(0,0,W,5);
+      paintOcc(ctx, D, true);
+      resolve(cv);
+    };
+    if(occ.photo){ const img=new Image(); img.onload=()=>finish(img); img.onerror=()=>finish(null); img.src=occ.photo; }
+    else finish(null);
+  });
+}
+
+function occText(key){
+  const occ=resolveOcc(key); if(!occ) return "";
+  let t="*ESCALA — "+occ.title+"*\n"+fmtLong(occ.date)+(occ.time?" • "+occ.time:"")+"\n"+DB.settings.dept+" • "+DB.settings.church+"\n";
+  const dc=DB.dressCodes[key]; if(dc&&dc.name) t+="👕 Roupa: "+dc.name+"\n";
+  const rooms=DB.rooms.filter(r=>roomPeopleIds(key,r.id).length);
+  if(rooms.length){ t+="\n*Escala*\n";
+    rooms.forEach(r=>{ const s=roomSlot(key,r.id);
+      const ppl=[s.lider,...s.monitores].filter(Boolean).map(id=>{const m=getMember(id);return m?m.name:"";}).filter(Boolean);
+      t+="• "+r.name+": "+(ppl.join(", ")||"—")+"\n"; });
+  }
+  const songs=setlistOf(key);
+  if(songs.length){ t+="\n*Repertório*\n";
+    songs.forEach((s,i)=>{ const m=[]; if(s.key)m.push("Tom "+s.key); if(s.bpm)m.push(s.bpm+" BPM");
+      t+=(i+1)+". "+s.title+(m.length?" ("+m.join(", ")+")":"")+"\n"; });
+  }
+  return t;
+}
+
+async function shareOccSchedule(key){
+  const occ=resolveOcc(key); if(!occ){ toast("Culto não encontrado","warn"); return; }
+  toast("Gerando…","good");
+  let cv=null; try{ cv=await buildOccCanvas(key); }catch(e){ cv=null; }
+  if(!cv){ toast("Não consegui gerar agora. Tente novamente.","warn"); return; }
+  const dataUrl=cv.toDataURL("image/png");
+  const base="escala-"+(occ.title||"culto").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"")+"-"+occ.date;
+  const body=`<img src="${dataUrl}" style="width:100%;border-radius:12px;border:1px solid var(--line);display:block" alt="Escala do culto"/>`;
+  const foot=`<button class="btn btn-primary btn-block" id="ocPdf">Baixar PDF</button>
+    <button class="btn btn-soft btn-block" id="ocPdfShare" style="margin-top:8px">Compartilhar PDF</button>
+    <button class="btn btn-ghost btn-block" id="ocImg" style="margin-top:8px">Baixar imagem</button>
+    <button class="btn btn-wa btn-block" id="ocTxt" style="margin-top:8px">Enviar como texto no WhatsApp</button>`;
+  openModal("Exportar — "+occ.title, body, foot);
+
+  let imgFile=null, pdfFile=null;
+  try{ cv.toBlob(b=>{ if(b) imgFile=new File([b], base+".png", {type:"image/png"}); }, "image/png"); }catch(e){}
+  buildSchedulePDFFile(cv, base+".pdf").then(f=>{ pdfFile=f; }).catch(()=>{});
+
+  document.getElementById("ocImg").addEventListener("click",()=>{
+    if(imgFile) downloadFile(imgFile);
+    else { const a=document.createElement("a"); a.href=dataUrl; a.download=base+".png"; a.click(); }
+  });
+  const dlPdf=()=>{ const old=document.getElementById("ocPdf"); };
+  document.getElementById("ocPdf").addEventListener("click", async (e)=>{
+    const btn=e.currentTarget;
+    if(pdfFile){ downloadFile(pdfFile); return; }
+    const old=btn.textContent; btn.disabled=true; btn.textContent="Gerando PDF…";
+    try{ pdfFile=await buildSchedulePDFFile(cv, base+".pdf"); downloadFile(pdfFile); }
+    catch(_){ toast("Falha ao gerar PDF. Verifique a internet.","warn"); }
+    finally{ btn.disabled=false; btn.textContent=old; }
+  });
+  document.getElementById("ocPdfShare").addEventListener("click", async (e)=>{
+    const btn=e.currentTarget;
+    if(pdfFile){ shareOrDownload(pdfFile); return; }
+    const old=btn.textContent; btn.disabled=true; btn.textContent="Gerando PDF…";
+    try{ pdfFile=await buildSchedulePDFFile(cv, base+".pdf"); shareOrDownload(pdfFile); }
+    catch(_){ toast("Falha ao gerar PDF. Verifique a internet.","warn"); }
+    finally{ btn.disabled=false; btn.textContent=old; }
+  });
+  document.getElementById("ocTxt").addEventListener("click",()=>window.open("https://wa.me/?text="+encodeURIComponent(occText(key)),"_blank"));
 }
 
 /* =====================================================================
